@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gardening Tracker — Neem (Nimboli)</title>
+  <style>
+    :root{
+      --bg:#f7fbf6; --card:#ffffff; --muted:#6b7280; --accent:#0f9d58;
+      --glass: rgba(255,255,255,0.7);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; background:linear-gradient(180deg,var(--bg),#eef7ee);
+      color:#0b2a1a; padding:24px; min-height:100vh;
+      display:flex; align-items:flex-start; justify-content:center;
+    }
+    .wrap{width:100%; max-width:980px;}
+    header{display:flex; align-items:center; gap:16px; margin-bottom:18px;}
+    header h1{margin:0;font-size:20px;}
+    .grid{display:grid; grid-template-columns: 360px 1fr; gap:18px;}
+    @media (max-width:800px){ .grid{grid-template-columns:1fr} }
+    .card{background:var(--card); border-radius:12px; padding:14px; box-shadow:0 6px 20px rgba(12,34,18,0.06);}
+    label{display:block; font-size:13px; color:var(--muted); margin-bottom:6px;}
+    input, select, textarea{width:100%; padding:10px 12px; border-radius:8px; border:1px solid #e6ece3; font-size:14px; background:transparent}
+    button{background:var(--accent); color:white; border:0; padding:10px 12px; border-radius:8px; cursor:pointer; font-weight:600}
+    .muted{color:var(--muted); font-size:13px}
+    .small{font-size:13px}
+    .list{display:flex; flex-direction:column; gap:10px; margin-top:8px}
+    .plantRow{display:flex; align-items:center; gap:12px; padding:10px; border-radius:10px; background:linear-gradient(180deg,#fbfff9,#ffffff); border:1px solid #eef6ea;}
+    .plantMeta{flex:1}
+    .plantTitle{font-weight:700; font-size:15px; margin-bottom:4px}
+    .badges{display:flex; gap:8px; flex-wrap:wrap}
+    .badge{background:#ecf8ee; color:#0a6b31; padding:6px 8px; border-radius:999px; font-size:12px}
+    .actions{display:flex; gap:8px}
+    .ghost{background:transparent; border:1px solid #d6e9d7; color:#0b2a1a; padding:8px 10px; border-radius:8px; cursor:pointer}
+    .danger{background:#ffecec; color:#b30000; border:1px solid #ffd6d6}
+    footer{margin-top:18px; text-align:center; color:var(--muted); font-size:13px}
+    .flex{display:flex; gap:8px; align-items:center}
+    .row{display:flex; gap:8px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none"><path d="M12 2c3 4 6 4 8 6s2 5 0 8-6 5-8 6-6-1-8-3 0-7 4-11 4-6 4-6z" fill="#0f9d58"/></svg>
+      <div>
+        <h1>Neem (Nimboli) — Gardening Tracker</h1>
+        <div class="muted">Track planting date, watering and notes. Saved locally in this browser.</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: Form -->
+      <div class="card">
+        <form id="plantForm">
+          <label>Plant name</label>
+          <input id="name" value="Neem (Nimboli)" required>
+
+          <label style="margin-top:10px">Pot size / Location <span class="muted">(e.g. 6" pot / balcony)</span></label>
+          <input id="pot" placeholder="6 inch pot, balcony">
+
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <div style="flex:1">
+              <label>Planting date</label>
+              <input id="date" type="date" required>
+            </div>
+            <div style="width:140px">
+              <label>Water every (days)</label>
+              <input id="interval" type="number" min="1" value="7">
+            </div>
+          </div>
+
+          <label style="margin-top:10px">Notes</label>
+          <textarea id="notes" rows="3" placeholder="e.g. seed soaked 24h, put in shade till germination"></textarea>
+
+          <div style="display:flex; gap:8px; margin-top:12px; align-items:center">
+            <button type="submit">Save plant</button>
+            <button type="button" id="clearAll" class="ghost">Clear all</button>
+            <div class="muted small" style="margin-left:auto" id="count">0 plants</div>
+          </div>
+        </form>
+
+        <div style="margin-top:12px" class="muted small">
+          Tip: For Neem, keep soil moist (not waterlogged) while germinating. Move to full sun after seedlings are ~6" tall.
+        </div>
+      </div>
+
+      <!-- RIGHT: List -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:700">My Plants</div>
+          <div class="muted small">Click <span style="font-weight:700">Mark watered</span> after watering</div>
+        </div>
+
+        <div id="list" class="list"></div>
+
+        <footer>
+          Data is stored locally in your browser. To keep it safe, don't clear browser storage. You can export/import JSON from the options below.
+          <div style="margin-top:8px; display:flex; gap:8px; justify-content:center;">
+            <button id="export" class="ghost">Export JSON</button>
+            <button id="import" class="ghost">Import JSON</button>
+            <input id="importFile" type="file" accept="application/json" style="display:none">
+          </div>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Simple Gardening Tracker using localStorage
+    const form = document.getElementById('plantForm');
+    const listEl = document.getElementById('list');
+    const countEl = document.getElementById('count');
+    const exportBtn = document.getElementById('export');
+    const importBtn = document.getElementById('import');
+    const importFile = document.getElementById('importFile');
+    const clearAll = document.getElementById('clearAll');
+
+    // Utilities
+    const uid = () => 'p' + Math.random().toString(36).slice(2,9);
+    const todayISO = (() => {
+      const d = new Date();
+      const mm = String(d.getMonth()+1).padStart(2,'0');
+      const dd = String(d.getDate()).padStart(2,'0');
+      return `${d.getFullYear()}-${mm}-${dd}`;
+    })();
+
+    document.getElementById('date').value = todayISO;
+
+    function loadPlants(){
+      const raw = localStorage.getItem('garden.plants');
+      let arr = [];
+      try{ arr = raw ? JSON.parse(raw) : []; } catch(e){ arr = []; }
+      return arr;
+    }
+    function savePlants(arr){
+      localStorage.setItem('garden.plants', JSON.stringify(arr));
+    }
+
+    function calcNextWater(dateISO, intervalDays){
+      const d = new Date(dateISO);
+      d.setDate(d.getDate() + Number(intervalDays));
+      const mm = String(d.getMonth()+1).padStart(2,'0');
+      const dd = String(d.getDate()).padStart(2,'0');
+      return `${d.getFullYear()}-${mm}-${dd}`;
+    }
+
+    function render(){
+      const plants = loadPlants();
+      listEl.innerHTML = '';
+      countEl.textContent = `${plants.length} plant${plants.length !== 1 ? 's' : ''}`;
+      if(plants.length === 0){
+        listEl.innerHTML = '<div class="muted small" style="padding:12px">No plants yet — add your Neem seed or other plants from the left form.</div>';
+        return;
+      }
+      plants.sort((a,b)=> new Date(b.updated||b.created) - new Date(a.updated||a.created));
+      for(const p of plants){
+        const card = document.createElement('div');
+        card.className = 'plantRow';
+        card.innerHTML = `
+          <div class="plantMeta">
+            <div class="plantTitle">${escapeHtml(p.name)} <span class="muted small">• ${escapeHtml(p.pot || 'unknown')}</span></div>
+            <div class="badges">
+              <div class="badge">Planted: ${p.date}</div>
+              <div class="badge">Next water: ${p.nextWater}</div>
+              <div class="badge">Interval: ${p.interval}d</div>
+            </div>
+            <div class="muted small" style="margin-top:6px">${escapeHtml(p.notes || '')}</div>
+          </div>
+          <div class="actions">
+            <button class="ghost" data-action="water" data-id="${p.id}">Mark watered</button>
+            <button class="ghost" data-action="edit" data-id="${p.id}">Edit</button>
+            <button class="ghost danger" data-action="delete" data-id="${p.id}">Delete</button>
+          </div>
+        `;
+        listEl.appendChild(card);
+      }
+    }
+
+    function escapeHtml(s){ return (s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+    // Events
+    form.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const name = form.name.value.trim() || 'Unnamed plant';
+      const pot = form.pot.value.trim();
+      const date = form.date.value;
+      const interval = Math.max(1, Number(form.interval.value) || 7);
+      const notes = form.notes.value.trim();
+
+      const plants = loadPlants();
+      // If an edit id stored on form -> update
+      if(form.dataset.editId){
+        const id = form.dataset.editId;
+        const idx = plants.findIndex(x=>x.id===id);
+        if(idx !== -1){
+          plants[idx] = {
+            ...plants[idx],
+            name, pot, date, interval, notes,
+            nextWater: calcNextWater(date, interval),
+            updated: new Date().toISOString()
+          };
+        }
+        delete form.dataset.editId;
+        form.querySelector('button[type="submit"]').textContent = 'Save plant';
+      } else {
+        const item = {
+          id: uid(), name, pot, date, interval, notes,
+          created: new Date().toISOString(),
+          updated: new Date().toISOString(),
+          nextWater: calcNextWater(date, interval)
+        };
+        plants.push(item);
+      }
+
+      savePlants(plants);
+      form.reset();
+      document.getElementById('date').value = todayISO;
+      document.getElementById('interval').value = 7;
+      render();
+    });
+
+    listEl.addEventListener('click', (e)=>{
+      const btn = e.target.closest('button');
+      if(!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const plants = loadPlants();
+      const idx = plants.findIndex(x=>x.id===id);
+      if(idx === -1) return;
+
+      if(action === 'water'){
+        const nowISO = todayISO;
+        plants[idx].lastWatered = nowISO;
+        plants[idx].nextWater = calcNextWater(nowISO, plants[idx].interval);
+        plants[idx].updated = new Date().toISOString();
+        savePlants(plants); render();
+      } else if(action === 'edit'){
+        const p = plants[idx];
+        form.name.value = p.name;
+        form.pot.value = p.pot || '';
+        form.date.value = p.date;
+        form.interval.value = p.interval;
+        form.notes.value = p.notes || '';
+        form.dataset.editId = p.id;
+        form.querySelector('button[type="submit"]').textContent = 'Update plant';
+        window.scrollTo({top:0, behavior:'smooth'});
+      } else if(action === 'delete'){
+        if(confirm('Delete this plant?')) {
+          plants.splice(idx,1);
+          savePlants(plants); render();
+        }
+      }
+    });
+
+    exportBtn.addEventListener('click', ()=>{
+      const data = localStorage.getItem('garden.plants') || '[]';
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'garden-plants.json'; document.body.appendChild(a); a.click();
+      a.remove(); URL.revokeObjectURL(url);
+    });
+
+    importBtn.addEventListener('click', ()=> importFile.click());
+    importFile.addEventListener('change', (e)=>{
+      const f = e.target.files[0];
+      if(!f) return;
+      const r = new FileReader();
+      r.onload = ()=> {
+        try{
+          const parsed = JSON.parse(r.result);
+          if(!Array.isArray(parsed)) throw new Error('Not an array');
+          savePlants(parsed);
+          render();
+          alert('Imported '+parsed.length+' plants');
+        }catch(err){ alert('Invalid JSON file') }
+      };
+      r.readAsText(f);
+    });
+
+    clearAll.addEventListener('click', ()=>{
+      if(confirm('Remove ALL saved plants from this browser?')) {
+        localStorage.removeItem('garden.plants'); render();
+      }
+    });
+
+    // first render
+    render();
+  </script>
+</body>
+</html>
